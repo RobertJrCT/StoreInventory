@@ -14,14 +14,14 @@ class Products extends Model
     protected $fillable = [
         'productName',
         'productDescription',
-        'presentationType',
-        'priceByFormat',
+        // 'presentationType',
+        // 'priceByFormat',
     ];
 
     protected function casts(): array
     {
         return [
-            'priceByFormat' => 'decimal:2',
+            // 'priceByFormat' => 'decimal:2',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
         ];
@@ -30,6 +30,11 @@ class Products extends Model
     public function inventory()
     {
         return $this->hasMany(Inventory::class, 'productId');
+    }
+
+    public function childPresentations()
+    {
+        return $this->hasMany(ProductPresentation::class, 'productId', 'productId');
     }
 
     public function saleDetails()

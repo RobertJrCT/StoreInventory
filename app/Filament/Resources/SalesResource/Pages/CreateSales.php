@@ -11,17 +11,8 @@ class CreateSales extends CreateRecord
 {
     protected static string $resource = SalesResource::class;
 
-    protected function afterCreate(): void
+    protected function getRedirectUrl(): string
     {
-        $sale = $this->record;
-        
-        foreach ($sale->saleDetails as $detail) {
-            $inventory = Inventory::where('productId', $detail->productId)->first();
-            
-            if ($inventory && $inventory->currentStock >= $detail->quantity) {
-                $inventory->currentStock -= $detail->quantity;
-                $inventory->save();
-            }
-        }
+        return $this->getResource()::getUrl('index');
     }
 }

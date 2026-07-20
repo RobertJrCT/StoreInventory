@@ -25,4 +25,13 @@ class Sales extends Model
     public function saleDetails() {
         return $this->hasMany(SaleDetails::class, 'saleId');
     }
+
+    protected static function booted()
+    {
+        static::deleting(function ($sale) {
+            foreach ($sale->saleDetails as $detail) {
+                $detail->delete();
+            }
+        });
+    }
 }

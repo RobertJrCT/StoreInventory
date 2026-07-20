@@ -25,4 +25,13 @@ class Purchases extends Model
     public function purchaseDetails() {
         return $this->hasMany(PurchaseDetails::class, 'purchaseId');
     }
+
+    protected static function booted()
+    {
+        static::deleting(function ($purchase) {
+            foreach ($purchase->purchaseDetails as $detail) {
+                $detail->delete();
+            }
+        });
+    }
 }

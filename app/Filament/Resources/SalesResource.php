@@ -34,34 +34,81 @@ class SalesResource extends Resource
                     ->relationship('saleDetails')
                     ->label('Detalle de venta')
                     ->schema([
-                        Forms\Components\Select::make('productId')
+                        Forms\Components\Select::make('productName')
+                            ->label('Producto')
                             ->options(function () {
-                                return Products::join('inventory', 'products.productId', '=', 'inventory.productId')
+                                return \App\Models\Products::join('product_presentations', 'products.productId', '=', 'product_presentations.productId')
+                                    ->join('inventory', 'product_presentations.presentationId', '=', 'inventory.presentationId')
                                     ->where('inventory.currentStock', '>', 0)
-                                    ->select('products.productId', 'products.productName', 'products.presentationType')
-                                    ->get()
-                                    ->mapWithKeys(function ($product) {
-                                        return [
-                                            $product->productId => "{$product->productName} - {$product->presentationType}"
-                                        ];
-                                    });
+                                    ->select('products.productName')
+                                    ->distinct()
+                                    ->orderBy('productName')
+                                    ->pluck('productName', 'productName');
+                            })
+                            ->required()
+                            ->disabled(fn (string $operation): bool => $operation === 'edit')
+                            ->searchable()
+                            ->live()
+                            ->afterStateUpdated(function (callable $set) {
+                                $set('presentationType', null);
+                                $set('presentationId', null);
+                                $set('availableStock', null);
+                                $set('unitSalePrice', null);
+                            })
+                            ->afterStateHydrated(function (callable $set, callable $get, $record) {
+                                if ($record && $record->presentation && $record->presentation->product) {
+                                    $set('productName', $record->presentation->product->productName);
+                                }
+                            }),
+                        Forms\Components\Select::make('presentationType')
+                            ->options(function (callable $get) {
+                                $productName = $get('productName');
+                                if (!$productName) {
+                                    return [];
+                                }
+                                
+                                return \App\Models\ProductPresentation::whereIn('productId', function ($query) use ($productName) {
+                                        $query->select('productId')
+                                            ->from('products')
+                                            ->where('productName', $productName);
+                                    })
+                                    ->distinct()
+                                    ->orderBy('presentationType')
+                                    ->pluck('presentationType', 'presentationType');
                             })
                             ->required()
                             ->live()
-                            ->afterStateUpdated(function (callable $set, $state) {
-                                if ($state) {
-                                    $inventory = Inventory::where('productId', $state)->first();
-                                    if ($inventory) {
-                                        $set('availableStock', $inventory->currentStock);
-                                    }
-                                    $product = Products::where('productId', $state)->first();
+                            ->disabled(fn (string $operation, callable $get) => ($operation === 'edit' || !$get('productName')))
+                            ->afterStateUpdated(function (callable $set, callable $get, $state) {
+                                if ($state && $get('productName')) {
+                                    $product = \App\Models\Products::where('productName', $get('productName'))->first();
                                     if ($product) {
-                                        $set('unitSalePrice', $product->priceByFormat);
+                                        $presentation = \App\Models\ProductPresentation::where('productId', $product->productId)
+                                            ->where('presentationType', $state)
+                                            ->first();
+                                        
+                                        if ($presentation) {
+                                            $set('presentationId', $presentation->presentationId);
+                                            $set('availableStock', $presentation->virtualStock);
+                                            $set('unitSalePrice', $presentation->presentationPrice);
+                                        }
                                     }
+                                }
+                            })
+                            ->afterStateHydrated(function (callable $set, callable $get, $record) {
+                                if ($record && $record->presentation) {
+                                    $set('presentationType', $record->presentation->presentationType);
+                                }
+                            }),
+                        Forms\Components\Hidden::make('presentationId')
+                            ->afterStateHydrated(function (callable $set, $record) {
+                                if ($record) {
+                                    $set('presentationId', $record->presentationId);
                                 }
                             }),
                         Forms\Components\TextInput::make('availableStock')
-                            ->readOnly(),
+                            ->readOnly()
+                            ->hidden(fn (string $operation): bool => $operation === 'edit'),
                         Forms\Components\TextInput::make('quantity')
                             ->integer()
                             ->required()
@@ -80,8 +127,8 @@ class SalesResource extends Resource
                                     if (!preg_match('/^\d+$/', (string) $value)) {
                                         $fail("La cantidad debe ser un número entero. {$value}");
                                     }
-                                    if ((int) $value >= $availableStock) {
-                                        $fail("La cantidad no puede ser mayor al stock disponible ({$availableStock}).");
+                                    if ((int) $value > $availableStock) {
+                                        $fail("La cantidad no puede ser mayor al stock disponible ({$value}).");
                                     }
                                 };
                             })
@@ -123,7 +170,7 @@ class SalesResource extends Resource
                 Tables\Columns\TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->toggleable(isToggledHiddenByDefault: false),
                 Tables\Columns\TextColumn::make('updated_at')
                     ->dateTime()
                     ->sortable()

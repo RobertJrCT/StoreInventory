@@ -12,10 +12,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('inventory', function (Blueprint $table) {
-            $table->unsignedBigInteger('productId');
+            $table->unsignedBigInteger('presentationId');
             $table->integer('currentStock');
-            $table->foreign('productId')->references('productId')->on('products')->onDelete('cascade');
-            $table->primary('productId');
+            $table->primary('presentationId');
             $table->timestampsTz();
         });
     }

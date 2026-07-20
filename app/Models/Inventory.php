@@ -29,7 +29,7 @@ class Inventory extends Model
      *
      * @var string
      */
-    protected $primaryKey = 'productId';
+    protected $primaryKey = 'presentationId';
     
     /**
      * The attributes that are mass assignable.
@@ -37,7 +37,7 @@ class Inventory extends Model
      * @var array<int, string>
      */
     protected $fillable = [
-        'productId',
+        'presentationId',
         'currentStock',
     ];
 
@@ -55,10 +55,10 @@ class Inventory extends Model
     }
 
     /**
-     * Get the product that owns this inventory record.
+     * Get the presentation that owns this inventory record.
      */
-    public function product()
+    public function presentation()
     {
-        return $this->belongsTo(Products::class, 'productId', 'productId');
+        return $this->belongsTo(ProductPresentation::class, 'presentationId', 'presentationId');
     }
 }

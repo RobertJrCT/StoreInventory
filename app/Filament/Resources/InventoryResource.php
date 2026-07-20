@@ -25,14 +25,17 @@ class InventoryResource extends Resource
     {
         return $form
             ->schema([
-                Forms\Components\Select::make('productId')
-                    ->options(Products::select('productId', 'productName', 'presentationType')
-                        ->get()
-                        ->mapWithKeys(function ($product) {
-                            return [
-                                $product->productId => "{$product->productName} - {$product->presentationType}"
-                            ];
-                        })
+                Forms\Components\Select::make('presentationId')
+                    ->label('Presentación')
+                    ->options(
+                        \App\Models\ProductPresentation::join('products', 'product_presentations.productId', '=', 'products.productId')
+                            ->select('product_presentations.presentationId', 'products.productName', 'product_presentations.presentationType')
+                            ->get()
+                            ->mapWithKeys(function ($presentation) {
+                                return [
+                                    $presentation->presentationId => "{$presentation->productName} - {$presentation->presentationType}"
+                                ];
+                            })
                     )
                     ->required(),
                 Forms\Components\TextInput::make('currentStock')
@@ -45,10 +48,15 @@ class InventoryResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('product.productName')
-                    ->numeric()
+                Tables\Columns\TextColumn::make('presentation.product.productName')
+                    ->label('Producto')
+                    ->searchable()
                     ->sortable(),
-                Tables\Columns\TextColumn::make('product.presentationType'),
+                Tables\Columns\TextColumn::make('presentation.presentationType')
+                    ->label('Presentación')
+                    ->searchable()
+                    ->sortable(),
+
                 Tables\Columns\TextColumn::make('currentStock')
                     ->numeric()
                     ->sortable(),

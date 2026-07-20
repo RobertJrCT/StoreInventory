@@ -14,14 +14,14 @@ return new class extends Migration
         Schema::create('purchase_details', function (Blueprint $table) {
             $table->id('idPDetail');
             $table->unsignedBigInteger('purchaseId');
-            $table->unsignedBigInteger('productId');
+            // $table->unsignedBigInteger('productId');
+            $table->unsignedBigInteger('presentationId');
             $table->integer('quantity');
             $table->decimal('unitPurchasePrice', 10, 2);
             $table->decimal('subtotalPDetail',10,2)->nullable();
             $table->decimal('recommendedSalePrice',10,2)->nullable();
-            $table->foreign('purchaseId')->references('purchaseId')->on('purchases')->onDelete('cascade');
-            $table->foreign('productId')->references('productId')->on('products')->onDelete('cascade');
             $table->timestampsTz();
+            $table->foreign('purchaseId')->references('purchaseId')->on('purchases')->onDelete('cascade');
         });
     }
 

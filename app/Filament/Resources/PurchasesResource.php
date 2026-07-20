@@ -35,16 +35,37 @@ class PurchasesResource extends Resource
                     ->label('Detalle de compra')
                     ->relationship('purchaseDetails')
                     ->schema([
-                        Forms\Components\Select::make('productId')
-                            ->options(Products::select('productId', 'productName', 'presentationType')
-                                ->get()
-                                ->mapWithKeys(function ($product) {
-                                    return [
-                                        $product->productId => "{$product->productName} - {$product->presentationType}"
-                                    ];
-                                })
-                            )
-                            ->required(),
+                        Forms\Components\Select::make('productName')
+                            ->label('Producto')
+                            ->options(\App\Models\Products::pluck('productName', 'productName'))
+                            ->required()
+                            ->searchable()
+                            ->dehydrated(false)
+                            ->live()
+                            ->afterStateUpdated(function (callable $set) {
+                                $set('presentationId', null);
+                            })
+                            ->afterStateHydrated(function (callable $set, callable $get, $record) {
+                                if ($record && $record->presentation && $record->presentation->product) {
+                                    $set('productName', $record->presentation->product->productName);
+                                }
+                            }),
+                        Forms\Components\Select::make('presentationId')
+                            ->label('Presentación')
+                            ->options(function (callable $get) {
+                                $productName = $get('productName');
+                                if (!$productName) {
+                                    return [];
+                                }
+                                
+                                return \App\Models\ProductPresentation::join('products', 'product_presentations.productId', '=', 'products.productId')
+                                    ->where('products.productName', $productName)
+                                    ->orderBy('product_presentations.presentationType')
+                                    ->pluck('product_presentations.presentationType', 'product_presentations.presentationId');
+                            })
+                            ->required()
+                            ->live()
+                            ->disabled(fn (callable $get) => !$get('productName')),
                         Forms\Components\TextInput::make('quantity')
                             ->integer()
                             ->required()
@@ -95,7 +116,7 @@ class PurchasesResource extends Resource
                 Tables\Columns\TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->toggleable(isToggledHiddenByDefault: false),
                 Tables\Columns\TextColumn::make('updated_at')
                     ->dateTime()
                     ->sortable()

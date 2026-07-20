@@ -12,28 +12,8 @@ class CreatePurchases extends CreateRecord
 {
     protected static string $resource = PurchasesResource::class;
 
-    protected function afterCreate(): void
+    protected function getRedirectUrl(): string
     {
-        $purchase = $this->record;
-        
-        foreach ($purchase->purchaseDetails as $detail) {
-            $product = $detail->product;
-            if ($product && $detail->recommendedSalePrice>0) {
-                $product->priceByFormat = $detail->recommendedSalePrice;
-                $product->save();
-            }
-            
-            $inventory = Inventory::where('productId', $detail->productId)->first();
-            
-            if ($inventory) {
-                $inventory->currentStock += $detail->quantity;
-                $inventory->save();
-            } else {
-                Inventory::create([
-                    'productId' => $detail->productId,
-                    'currentStock' => $detail->quantity,
-                ]);
-            }
-        }
+        return $this->getResource()::getUrl('index');
     }
 }

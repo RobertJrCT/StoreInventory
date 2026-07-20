@@ -13,7 +13,7 @@ class SaleDetails extends Model
 
     protected $fillable = [
         'saleId',
-        'productId',
+        'presentationId',
         'quantity',
         'unitSalePrice',
         'subtotalSDetail',
@@ -34,8 +34,70 @@ class SaleDetails extends Model
         return $this->belongsTo(Sales::class, 'saleId', 'saleId');
     }
 
-    public function product()
+    public function presentation()
     {
-        return $this->belongsTo(Products::class, 'productId', 'productId');
+        return $this->belongsTo(ProductPresentation::class, 'presentationId', 'presentationId');
+    }
+
+    protected static function booted()
+    {
+        static::created(function ($detail) {
+            if ($detail->presentationId) {
+                $presentation = $detail->presentation;
+                if ($presentation) {
+                    $presentation->decreaseStock($detail->quantity);
+                }
+            }
+        });
+
+        static::updated(function ($detail) {
+            if ($detail->presentationId) {
+                if ($detail->isDirty('presentationId')) {
+                    $oldPresentationId = $detail->getOriginal('presentationId');
+                    $oldQty = $detail->getOriginal('quantity');
+                    
+                    if ($oldPresentationId) {
+                        $oldInventory = Inventory::where('presentationId', $oldPresentationId)->first();
+                        if ($oldInventory) {
+                            $oldInventory->currentStock += $oldQty;
+                            $oldInventory->save();
+                        }
+                    }
+                    
+                    $newPresentation = $detail->presentation;
+                    if ($newPresentation) {
+                        $newPresentation->decreaseStock($detail->quantity);
+                    }
+                } else {
+                    $oldQty = $detail->getOriginal('quantity');
+                    $difference = $detail->quantity - $oldQty;
+                    
+                    $presentation = $detail->presentation;
+                    if ($presentation) {
+                        if ($difference > 0) {
+                            $presentation->decreaseStock($difference);
+                        } elseif ($difference < 0) {
+                            $inventory = Inventory::firstOrCreate(
+                                ['presentationId' => $presentation->presentationId],
+                                ['currentStock' => 0]
+                            );
+                            $inventory->currentStock += abs($difference);
+                            $inventory->save();
+                        }
+                    }
+                }
+            }
+        });
+
+        static::deleted(function ($detail) {
+            if ($detail->presentationId) {
+                $inventory = Inventory::firstOrCreate(
+                    ['presentationId' => $detail->presentationId],
+                    ['currentStock' => 0]
+                );
+                $inventory->currentStock += $detail->quantity;
+                $inventory->save();
+            }
+        });
     }
 }
