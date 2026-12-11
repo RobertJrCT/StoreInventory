@@ -4,7 +4,9 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\PurchasesResource\Pages;
 use App\Filament\Resources\PurchasesResource\RelationManagers;
+use App\Models\ProductPresentation;
 use App\Models\Products;
+use App\Models\PurchaseDetails;
 use App\Models\Purchases;
 use Filament\Forms;
 use Filament\Forms\Components\Actions\Action;
@@ -19,31 +21,48 @@ class PurchasesResource extends Resource
 {
     protected static ?string $model = Purchases::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
+    protected static ?string $navigationIcon = 'heroicon-o-archive-box-arrow-down';
+    protected static ?string $navigationLabel = 'Entradas';
 
     public static function form(Form $form): Form
     {
         return $form
             ->schema([
                 Forms\Components\TextInput::make('purchaseTotal')
+                    ->prefix('$')
                     ->numeric()
                     ->default('0.00')
                     // ->disabled()
                     // ->dehydrated() // Guarda el valor del campo aunque este esté deshabilitado
                     ->readOnly(),
+                Forms\Components\TextInput::make('barcodeScan')
+                    ->label('Escanear código de barras')
+                    ->placeholder('Escanea o escribe el código y presiona Enter')
+                    ->prefixIcon('heroicon-o-qr-code')
+                    ->dehydrated(false)
+                    ->autofocus()
+                    ->visibleOn('create')
+                    ->extraInputAttributes([
+                        'x-on:keydown.enter.prevent' => '$wire.handleBarcodeScan($event.target.value); $event.target.value = \'\'',
+                        'x-on:barcode-scan-done.window' => '$nextTick(() => $el.focus())',
+                        'autocomplete' => 'off',
+                    ]),
                 Forms\Components\Repeater::make('purchase_details')
                     ->label('Detalle de compra')
                     ->relationship('purchaseDetails')
                     ->schema([
                         Forms\Components\Select::make('productName')
                             ->label('Producto')
-                            ->options(\App\Models\Products::pluck('productName', 'productName'))
+                            ->options(fn () => \App\Models\Products::pluck('productName', 'productName'))
                             ->required()
                             ->searchable()
                             ->dehydrated(false)
                             ->live()
-                            ->afterStateUpdated(function (callable $set) {
+                            ->afterStateUpdated(function (callable $get, callable $set) {
                                 $set('presentationId', null);
+                                $set('unitPurchasePrice', null);
+                                $set('recommendedSalePrice', null);
+                                static::updateSubtotalAndTotal($get, $set);
                             })
                             ->afterStateHydrated(function (callable $set, callable $get, $record) {
                                 if ($record && $record->presentation && $record->presentation->product) {
@@ -65,7 +84,23 @@ class PurchasesResource extends Resource
                             })
                             ->required()
                             ->live()
-                            ->disabled(fn (callable $get) => !$get('productName')),
+                            ->disabled(fn (callable $get) => !$get('productName'))
+                            ->afterStateUpdated(function (callable $get, callable $set, $state) {
+                                if (! $state) {
+                                    $set('unitPurchasePrice', null);
+                                    $set('recommendedSalePrice', null);
+                                    static::updateSubtotalAndTotal($get, $set);
+
+                                    return;
+                                }
+
+                                $presentation = ProductPresentation::find($state);
+                                if ($presentation) {
+                                    $set('unitPurchasePrice', static::resolveSuggestedPurchasePrice($presentation));
+                                    $set('recommendedSalePrice', $presentation->presentationPrice);
+                                    static::updateSubtotalAndTotal($get, $set);
+                                }
+                            }),
                         Forms\Components\TextInput::make('quantity')
                             ->integer()
                             ->required()
@@ -151,6 +186,67 @@ class PurchasesResource extends Resource
         ];
     }
 
+    public static function resolveSuggestedPurchasePrice(ProductPresentation $target): string
+    {
+        $directPrice = PurchaseDetails::where('presentationId', $target->presentationId)
+            ->orderByDesc('idPDetail')
+            ->value('unitPurchasePrice');
+
+        if ($directPrice !== null) {
+            return number_format((float) $directPrice, 2, '.', '');
+        }
+
+        $presentations = ProductPresentation::where('productId', $target->productId)
+            ->get()
+            ->keyBy('presentationId');
+
+        if ($presentations->isEmpty()) {
+            return '0.00';
+        }
+
+        $latestProductPurchase = PurchaseDetails::whereIn('presentationId', $presentations->keys())
+            ->orderByDesc('idPDetail')
+            ->first();
+
+        if (! $latestProductPurchase) {
+            return '0.00';
+        }
+
+        $unitsPerRoot = function (int $presentationId) use ($presentations): ?float {
+            $factor = 1.0;
+            $visited = [];
+            $current = $presentations->get($presentationId);
+
+            while ($current && $current->parentId !== null) {
+                if (isset($visited[$current->presentationId])) {
+                    return null;
+                }
+                $visited[$current->presentationId] = true;
+
+                $qty = (int) ($current->quantityPerParent ?? 0);
+                if ($qty <= 0) {
+                    return null;
+                }
+
+                $factor *= $qty;
+                $current = $presentations->get($current->parentId);
+            }
+
+            return $current ? $factor : null;
+        };
+
+        $sourceFactor = $unitsPerRoot((int) $latestProductPurchase->presentationId);
+        $targetFactor = $unitsPerRoot((int) $target->presentationId);
+
+        if (! $sourceFactor || ! $targetFactor) {
+            return '0.00';
+        }
+
+        $equivalent = ((float) $latestProductPurchase->unitPurchasePrice * $sourceFactor) / $targetFactor;
+
+        return number_format(round($equivalent, 2), 2, '.', '');
+    }
+
     protected static function updateSubtotalAndTotal(callable $get, callable $set): void
     {
         $quantity = floatval($get('quantity') ?? 0);
@@ -166,7 +262,7 @@ class PurchasesResource extends Resource
 
     protected static function calculatePurchaseTotal(callable $get, callable $set): void
     {
-        $purchaseDetails = collect($get('../../purchase_details') ?? $get('purchase_details') ?? []);
+        $purchaseDetails = collect($get('data.purchase_details', true) ?? []);
 
         $total = $purchaseDetails->sum(function ($detail) {
             return floatval($detail['subtotalPDetail'] ?? 0);
@@ -174,6 +270,6 @@ class PurchasesResource extends Resource
 
         $truncatedTotal = bcdiv($total, '1', 2);
 
-        $set('../../purchaseTotal', $truncatedTotal) ?? $set('purchaseTotal', $truncatedTotal);
+        $set('data.purchaseTotal', $truncatedTotal, true);
     }
 }

@@ -20,16 +20,30 @@ class SalesResource extends Resource
 {
     protected static ?string $model = Sales::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
+    protected static ?string $navigationIcon = 'heroicon-o-arrow-right-end-on-rectangle';
+    protected static ?string $navigationLabel = 'Salidas';
 
     public static function form(Form $form): Form
     {
         return $form
             ->schema([
                 Forms\Components\TextInput::make('saleTotal')
+                    ->prefix('$')
                     ->numeric()
                     ->default('0.00')
                     ->readOnly(),
+                Forms\Components\TextInput::make('barcodeScan')
+                    ->label('Escanear código de barras')
+                    ->placeholder('Escanea o escribe el código y presiona Enter')
+                    ->prefixIcon('heroicon-o-qr-code')
+                    ->dehydrated(false)
+                    ->autofocus()
+                    ->visibleOn('create')
+                    ->extraInputAttributes([
+                        'x-on:keydown.enter.prevent' => '$wire.handleBarcodeScan($event.target.value); $event.target.value = \'\'',
+                        'x-on:barcode-scan-done.window' => '$nextTick(() => $el.focus())',
+                        'autocomplete' => 'off',
+                    ]),
                 Forms\Components\Repeater::make('sale_details')
                     ->relationship('saleDetails')
                     ->label('Detalle de venta')
@@ -220,7 +234,7 @@ class SalesResource extends Resource
 
     protected static function calculateSaleTotal(callable $get, callable $set): void
     {
-        $saleDetails = collect($get('../../sale_details') ?? $get('sale_details') ?? []);
+        $saleDetails = collect($get('data.sale_details', true) ?? []);
 
         $total = $saleDetails->sum(function ($detail) {
             return floatval($detail['subtotalSDetail'] ?? 0);
@@ -228,6 +242,6 @@ class SalesResource extends Resource
 
         $truncatedTotal = bcdiv($total, '1', 2);
 
-        $set('../../saleTotal', $truncatedTotal) ?? $set('saleTotal', $truncatedTotal);
+        $set('data.saleTotal', $truncatedTotal, true);
     }
 }

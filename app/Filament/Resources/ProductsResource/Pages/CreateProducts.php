@@ -19,6 +19,7 @@ class CreateProducts extends CreateRecord
             'productId' => $this->record->productId,
             'parentId' => null,
             'presentationType' => $data['parentPresentationType'],
+            'barcode' => filled($data['parentBarcode'] ?? null) ? trim((string) $data['parentBarcode']) : null,
             'presentationPrice' => $data['parentPresentationPrice'],
             'quantityPerParent' => null,
         ]);
@@ -30,6 +31,7 @@ class CreateProducts extends CreateRecord
                     'productId' => $this->record->productId,
                     'parentId' => $currentParent->presentationId,
                     'presentationType' => $sub['presentationType'],
+                    'barcode' => filled($sub['barcode'] ?? null) ? trim((string) $sub['barcode']) : null,
                     'presentationPrice' => $sub['presentationPrice'],
                     'quantityPerParent' => $sub['quantityPerParent'],
                 ]);

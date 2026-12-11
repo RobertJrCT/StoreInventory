@@ -17,6 +17,11 @@ class EditProducts extends EditRecord
         ];
     }
 
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
+    }
+
     protected function mutateFormDataBeforeFill(array $data): array
     {
         // 1. Get the parent presentation (where parentId is null)
@@ -26,6 +31,7 @@ class EditProducts extends EditRecord
             
         if ($parent) {
             $data['parentPresentationType'] = $parent->presentationType;
+            $data['parentBarcode'] = $parent->barcode;
             $data['parentPresentationPrice'] = $parent->presentationPrice;
             
             // 2. Traverse the children chain recursively/sequentially
@@ -39,6 +45,7 @@ class EditProducts extends EditRecord
                 }
                 $subPresentations[] = [
                     'presentationType' => $child->presentationType,
+                    'barcode' => $child->barcode,
                     'presentationPrice' => $child->presentationPrice,
                     'quantityPerParent' => $child->quantityPerParent,
                 ];
@@ -63,6 +70,7 @@ class EditProducts extends EditRecord
             ],
             [
                 'presentationType' => $data['parentPresentationType'],
+                'barcode' => filled($data['parentBarcode'] ?? null) ? trim((string) $data['parentBarcode']) : null,
                 'presentationPrice' => $data['parentPresentationPrice'],
                 'quantityPerParent' => null,
             ]
@@ -80,12 +88,14 @@ class EditProducts extends EditRecord
         if (isset($data['subPresentations']) && is_array($data['subPresentations'])) {
             foreach ($data['subPresentations'] as $sub) {
                 $presentationType = $sub['presentationType'];
+                $barcode = filled($sub['barcode'] ?? null) ? trim((string) $sub['barcode']) : null;
                 $existing = $existingPresentations->get($presentationType);
                 
                 if ($existing) {
                     // Update existing (including parentId to reflect any reordering)
                     $existing->update([
                         'parentId' => $currentParentId,
+                        'barcode' => $barcode,
                         'presentationPrice' => $sub['presentationPrice'],
                         'quantityPerParent' => $sub['quantityPerParent'],
                     ]);
@@ -97,6 +107,7 @@ class EditProducts extends EditRecord
                         'productId' => $this->record->productId,
                         'parentId' => $currentParentId,
                         'presentationType' => $presentationType,
+                        'barcode' => $barcode,
                         'presentationPrice' => $sub['presentationPrice'],
                         'quantityPerParent' => $sub['quantityPerParent'],
                     ]);

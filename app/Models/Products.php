@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -45,5 +46,55 @@ class Products extends Model
     public function purchaseDetails()
     {
         return $this->hasMany(PurchaseDetails::class, 'productId');
+    }
+
+    public static function immobilizedBaseQuery(): Builder
+    {
+        return static::query()
+            ->select('products.*')
+            ->whereExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('inventory')
+                    ->join('product_presentations', 'product_presentations.presentationId', '=', 'inventory.presentationId')
+                    ->whereColumn('product_presentations.productId', 'products.productId')
+                    ->where('inventory.currentStock', '>', 0);
+            })
+            ->addSelect([
+                'last_sale_at' => SaleDetails::query()
+                    ->selectRaw('MAX(sale_details.created_at)')
+                    ->join('product_presentations', 'product_presentations.presentationId', '=', 'sale_details.presentationId')
+                    ->whereColumn('product_presentations.productId', 'products.productId'),
+                'last_purchase_at' => PurchaseDetails::query()
+                    ->selectRaw('MAX(purchase_details.created_at)')
+                    ->join('product_presentations', 'product_presentations.presentationId', '=', 'purchase_details.presentationId')
+                    ->whereColumn('product_presentations.productId', 'products.productId'),
+                'immobilized_value' => Inventory::query()
+                    ->selectRaw('COALESCE(SUM(inventory.currentStock * product_presentations.presentationPrice), 0)')
+                    ->join('product_presentations', 'product_presentations.presentationId', '=', 'inventory.presentationId')
+                    ->whereColumn('product_presentations.productId', 'products.productId')
+                    ->where('inventory.currentStock', '>', 0),
+            ]);
+    }
+
+    public static function applyImmobilizedCutoff(Builder $query, int $days = 60): Builder
+    {
+        $cutoff = now()->subDays($days);
+
+        return $query
+            ->whereNotExists(function ($sub) use ($cutoff): void {
+                $sub->selectRaw('1')
+                    ->from('sale_details')
+                    ->join('product_presentations', 'product_presentations.presentationId', '=', 'sale_details.presentationId')
+                    ->whereColumn('product_presentations.productId', 'products.productId')
+                    ->where('sale_details.created_at', '>', $cutoff);
+            })
+            ->whereNotExists(function ($sub) use ($cutoff): void {
+                $sub->selectRaw('1')
+                    ->from('purchase_details')
+                    ->join('product_presentations', 'product_presentations.presentationId', '=', 'purchase_details.presentationId')
+                    ->whereColumn('product_presentations.productId', 'products.productId')
+                    ->where('purchase_details.created_at', '>', $cutoff);
+            })
+            ->where('products.created_at', '<=', $cutoff);
     }
 }

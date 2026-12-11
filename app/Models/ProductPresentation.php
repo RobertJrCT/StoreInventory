@@ -15,6 +15,7 @@ class ProductPresentation extends Model
         'productId',
         'parentId',
         'presentationType',
+        'barcode',
         'presentationPrice',
         'quantityPerParent',
     ];
@@ -112,5 +113,62 @@ class ProductPresentation extends Model
             $inventory->currentStock = 0;
             $inventory->save();
         }
+    }
+
+    /**
+     * Calcula en memoria el stock virtual total de cada presentación hoja (unidad mínima).
+     *
+     * @return array<int, array{presentation: self, productId: int, virtualStock: int}>
+     */
+    public static function computeAllLeafStocks(): array
+    {
+        $all = static::with(['inventory', 'product'])->get()->keyBy('presentationId');
+
+        if ($all->isEmpty()) {
+            return [];
+        }
+
+        $parentIdsWithChildren = [];
+        foreach ($all as $item) {
+            if ($item->parentId !== null) {
+                $parentIdsWithChildren[$item->parentId] = true;
+            }
+        }
+
+        $memo = [];
+        $calcVirtual = function (int $id, array $visiting = []) use (&$calcVirtual, &$memo, $all): int {
+            if (isset($memo[$id])) {
+                return $memo[$id];
+            }
+            if (isset($visiting[$id])) {
+                return 0;
+            }
+            $node = $all->get($id);
+            if (! $node) {
+                return 0;
+            }
+            $visiting[$id] = true;
+            $stock = $node->inventory ? (int) $node->inventory->currentStock : 0;
+
+            if ($node->parentId !== null && (int) $node->quantityPerParent > 0) {
+                $stock += $calcVirtual((int) $node->parentId, $visiting) * (int) $node->quantityPerParent;
+            }
+
+            return $memo[$id] = $stock;
+        };
+
+        $leaves = [];
+        foreach ($all as $item) {
+            if (isset($parentIdsWithChildren[$item->presentationId])) {
+                continue;
+            }
+            $leaves[$item->presentationId] = [
+                'presentation' => $item,
+                'productId' => (int) $item->productId,
+                'virtualStock' => $calcVirtual((int) $item->presentationId),
+            ];
+        }
+
+        return $leaves;
     }
 }

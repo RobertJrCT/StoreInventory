@@ -20,6 +20,7 @@ class ProductsResource extends Resource
     protected static ?string $model = Products::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
+    protected static ?string $navigationLabel = 'Productos';
 
     public static function form(Form $form): Form
     {
@@ -28,30 +29,62 @@ class ProductsResource extends Resource
                 Section::make('Información del producto')
                     ->schema([
                         Forms\Components\TextInput::make('productName')
+                            ->label('Nombre')
                             ->required()
                             ->maxLength(255),
                         Forms\Components\TextInput::make('productDescription')
+                            ->label('Descripción')
                             ->required()
                             ->maxLength(255),
                     ])->columns(2),
                 Section::make('Presentación y precio')
                     ->schema([
                         Forms\Components\TextInput::make('parentPresentationType')
+                            ->label('Nombre de presentación padre')
                             ->maxLength(255)
                             ->required(),
                         Forms\Components\TextInput::make('parentPresentationPrice')
+                            ->label('Precio de presentación padre')
                             ->prefix('$')
                             ->numeric()
                             ->required(),
+                        Forms\Components\TextInput::make('parentBarcode')
+                            ->label('Código de barras')
+                            ->prefixIcon('heroicon-o-qr-code')
+                            ->maxLength(64)
+                            ->rule(static::barcodeUniqueRule())
+                            ->rule(function (callable $get) {
+                                return function (string $attribute, $value, \Closure $fail) use ($get) {
+                                    if (blank($value)) {
+                                        return;
+                                    }
+                                    $normalized = trim((string) $value);
+                                    $subs = collect($get('subPresentations') ?? []);
+                                    $duplicateInSub = $subs->contains(function ($sub) use ($normalized) {
+                                        return filled($sub['barcode'] ?? null) && trim((string) $sub['barcode']) === $normalized;
+                                    });
+                                    if ($duplicateInSub) {
+                                        $fail('El código se repite en otra presentación de este producto.');
+                                    }
+                                };
+                            }),
                         Repeater::make('subPresentations')
                             ->schema([
                                 Forms\Components\TextInput::make('presentationType')
+                                    ->label('Nombre de presentación')
                                     ->required()
                                     ->maxLength(255),
+                                Forms\Components\TextInput::make('barcode')
+                                    ->label('Código de presentación')
+                                    ->maxLength(64)
+                                    ->distinct()
+                                    ->rule(static::barcodeUniqueRule()),
                                 Forms\Components\TextInput::make('presentationPrice')
+                                    ->label('Precio de venta de la presentación')
                                     ->required()
                                     ->numeric(),
                                 Forms\Components\TextInput::make('quantityPerParent')
+                                    ->label('Cantidad por presentación padre')
                                     ->required()
                                     ->numeric()
                                     ->minValue(1)
@@ -60,13 +93,14 @@ class ProductsResource extends Resource
                                         'onkeydown' => "if (!['Backspace','Tab','ArrowLeft','ArrowRight','Delete'].includes(event.key) && !/^[0-9]$/.test(event.key)) event.preventDefault();",
                                     ]),
                             ])
-                            ->columns(3)
+                            ->columns(4)
+                            ->label('Subpresentaciones (Opcional)')
                             ->defaultItems(0)
                             ->reorderable()
                             ->itemLabel(fn (array $state): ?string => $state['presentationType'] ?? 'Nueva presentación')
                             ->addActionLabel('Agregar subpresentación')
                             ->columnSpanFull()
-                    ])->columns(2),
+                    ])->columns(3),
 
 
                 /* Forms\Components\TextInput::make('productName')
@@ -107,10 +141,17 @@ class ProductsResource extends Resource
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('productName')
+                    ->label('Nombre')
                     ->searchable()
                     ->sortable(),
                 Tables\Columns\TextColumn::make('productDescription')
+                    ->label('Descripción')
                     ->searchable(),
+                Tables\Columns\TextColumn::make('childPresentations.barcode')
+                    ->label('Código')
+                    ->badge()
+                    ->searchable()
+                    ->toggleable(),
                 Tables\Columns\TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
@@ -147,5 +188,21 @@ class ProductsResource extends Resource
             'create' => Pages\CreateProducts::route('/create'),
             'edit' => Pages\EditProducts::route('/{record}/edit'),
         ];
+    }
+
+    protected static function barcodeUniqueRule(): \Closure
+    {
+        return fn ($livewire) => function (string $attribute, $value, \Closure $fail) use ($livewire) {
+            if (blank($value)) {
+                return;
+            }
+            $query = \App\Models\ProductPresentation::where('barcode', trim((string) $value));
+            if ($livewire->record ?? null) {
+                $query->where('productId', '!=', $livewire->record->productId);
+            }
+            if ($query->exists()) {
+                $fail('Este código de barras ya está asignado a otro producto.');
+            }
+        };
     }
 }

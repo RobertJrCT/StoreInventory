@@ -20,6 +20,7 @@ class InventoryResource extends Resource
     protected static ?string $model = Inventory::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
+    protected static ?string $navigationLabel = 'Inventario';
 
     public static function form(Form $form): Form
     {
@@ -58,6 +59,7 @@ class InventoryResource extends Resource
                     ->sortable(),
 
                 Tables\Columns\TextColumn::make('currentStock')
+                    ->label('Stock Actual')
                     ->numeric()
                     ->sortable(),
                 Tables\Columns\TextColumn::make('created_at')
