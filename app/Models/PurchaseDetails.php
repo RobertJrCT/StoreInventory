@@ -14,6 +14,7 @@ class PurchaseDetails extends Model
     protected $fillable = [
         'purchaseId',
         'presentationId',
+        'supplierId',
         'quantity',
         'unitPurchasePrice',
         'subtotalPDetail',
@@ -41,14 +42,22 @@ class PurchaseDetails extends Model
         return $this->belongsTo(ProductPresentation::class, 'presentationId', 'presentationId');
     }
 
+    public function supplier()
+    {
+        return $this->belongsTo(Supplier::class, 'supplierId', 'supplierId');
+    }
+
     protected static function booted()
     {
         static::created(function ($detail) {
             // Update recommended sale price of the presentation if it is > 0
             $presentation = $detail->presentation;
             if ($presentation && $detail->recommendedSalePrice > 0) {
-                $presentation->presentationPrice = $detail->recommendedSalePrice;
-                $presentation->save();
+                $presentation->recordPrice($detail->recommendedSalePrice, 'purchase', (int) $detail->idPDetail);
+            }
+
+            if ($presentation && $detail->supplierId) {
+                $presentation->product?->suppliers()->syncWithoutDetaching([(int) $detail->supplierId]);
             }
 
             // Update inventory stock
@@ -66,8 +75,11 @@ class PurchaseDetails extends Model
             // Update recommended sale price of the presentation if it is > 0
             $presentation = $detail->presentation;
             if ($presentation && $detail->recommendedSalePrice > 0) {
-                $presentation->presentationPrice = $detail->recommendedSalePrice;
-                $presentation->save();
+                $presentation->recordPrice($detail->recommendedSalePrice, 'purchase', (int) $detail->idPDetail);
+            }
+
+            if ($presentation && $detail->supplierId) {
+                $presentation->product?->suppliers()->syncWithoutDetaching([(int) $detail->supplierId]);
             }
 
             // Update inventory stock based on difference

@@ -19,8 +19,11 @@ class ProductsResource extends Resource
 {
     protected static ?string $model = Products::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
-    protected static ?string $navigationLabel = 'Productos';
+    protected static ?string $navigationIcon = 'heroicon-o-cube';
+    // protected static ?string $navigationLabel = 'Productos';
+    // protected static ?string $pluralModelLabel = 'Productos';
+    protected static ?string $modelLabel = 'Producto';
+    protected static ?int $navigationSort = 3;
 
     public static function form(Form $form): Form
     {
@@ -36,6 +39,23 @@ class ProductsResource extends Resource
                             ->label('Descripción')
                             ->required()
                             ->maxLength(255),
+                        Forms\Components\Select::make('suppliers')
+                            ->label('Suppliers')
+                            ->relationship('suppliers', 'supplierName')
+                            ->multiple()
+                            ->preload()
+                            ->searchable()
+                            ->createOptionForm([
+                                Forms\Components\TextInput::make('supplierName')
+                                    ->label('Supplier name')
+                                    ->required()
+                                    ->maxLength(255),
+                                Forms\Components\TextInput::make('supplierPhone')
+                                    ->label('Supplier phone')
+                                    ->tel()
+                                    ->maxLength(50),
+                            ])
+                            ->columnSpanFull(),
                     ])->columns(2),
                 Section::make('Presentación y precio')
                     ->schema([
@@ -149,6 +169,11 @@ class ProductsResource extends Resource
                     ->searchable(),
                 Tables\Columns\TextColumn::make('childPresentations.barcode')
                     ->label('Código')
+                    ->badge()
+                    ->searchable()
+                    ->toggleable(),
+                Tables\Columns\TextColumn::make('suppliers.supplierName')
+                    ->label('Suppliers')
                     ->badge()
                     ->searchable()
                     ->toggleable(),

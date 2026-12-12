@@ -20,8 +20,11 @@ class SalesResource extends Resource
 {
     protected static ?string $model = Sales::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-arrow-right-end-on-rectangle';
-    protected static ?string $navigationLabel = 'Salidas';
+    protected static ?string $navigationIcon = 'heroicon-o-arrow-up-tray';
+    // protected static ?string $navigationLabel = 'Salidas';
+    // protected static ?string $pluralModelLabel = 'Salidas';
+    protected static ?string $modelLabel = 'Salida';
+    protected static ?int $navigationSort = 6;
 
     public static function form(Form $form): Form
     {
@@ -179,9 +182,11 @@ class SalesResource extends Resource
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('saleTotal')
+                    ->label('Monto total (S/.)')
                     ->numeric()
                     ->sortable(),
                 Tables\Columns\TextColumn::make('created_at')
+                    ->label('Fecha de salida')
                     ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: false),
@@ -190,6 +195,7 @@ class SalesResource extends Resource
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->defaultSort('created_at', 'desc')
             ->filters([
                 //
             ])

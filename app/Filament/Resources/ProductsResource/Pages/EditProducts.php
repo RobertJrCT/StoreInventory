@@ -25,7 +25,8 @@ class EditProducts extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         // 1. Get the parent presentation (where parentId is null)
-        $parent = \App\Models\ProductPresentation::where('productId', $this->record->productId)
+        $parent = \App\Models\ProductPresentation::with('latestPriceHistory')
+            ->where('productId', $this->record->productId)
             ->whereNull('parentId')
             ->first();
             
@@ -39,7 +40,9 @@ class EditProducts extends EditRecord
             $currentParentId = $parent->presentationId;
             
             while (true) {
-                $child = \App\Models\ProductPresentation::where('parentId', $currentParentId)->first();
+                $child = \App\Models\ProductPresentation::with('latestPriceHistory')
+                    ->where('parentId', $currentParentId)
+                    ->first();
                 if (!$child) {
                     break;
                 }
@@ -71,10 +74,10 @@ class EditProducts extends EditRecord
             [
                 'presentationType' => $data['parentPresentationType'],
                 'barcode' => filled($data['parentBarcode'] ?? null) ? trim((string) $data['parentBarcode']) : null,
-                'presentationPrice' => $data['parentPresentationPrice'],
                 'quantityPerParent' => null,
             ]
         );
+        $parent->recordPrice($data['parentPresentationPrice'], 'manual');
         
         // 2. Sync the child presentations safely in a chain
         $existingPresentations = \App\Models\ProductPresentation::where('productId', $this->record->productId)
@@ -96,9 +99,9 @@ class EditProducts extends EditRecord
                     $existing->update([
                         'parentId' => $currentParentId,
                         'barcode' => $barcode,
-                        'presentationPrice' => $sub['presentationPrice'],
                         'quantityPerParent' => $sub['quantityPerParent'],
                     ]);
+                    $existing->recordPrice($sub['presentationPrice'], 'manual');
                     $processedIds[] = $existing->presentationId;
                     $currentParentId = $existing->presentationId;
                 } else {
@@ -108,9 +111,9 @@ class EditProducts extends EditRecord
                         'parentId' => $currentParentId,
                         'presentationType' => $presentationType,
                         'barcode' => $barcode,
-                        'presentationPrice' => $sub['presentationPrice'],
                         'quantityPerParent' => $sub['quantityPerParent'],
                     ]);
+                    $newPresentation->recordPrice($sub['presentationPrice'], 'initial');
                     $processedIds[] = $newPresentation->presentationId;
                     $currentParentId = $newPresentation->presentationId;
                 }

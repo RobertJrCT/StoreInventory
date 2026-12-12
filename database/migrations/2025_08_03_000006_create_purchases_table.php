@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('purchases', function (Blueprint $table) {
             $table->id('purchaseId');
-            $table->decimal('purchaseTotal',10,2)->nullable();
+            $table->decimal('purchaseTotal', 10, 2)->nullable();
             $table->timestampsTz();
         });
     }

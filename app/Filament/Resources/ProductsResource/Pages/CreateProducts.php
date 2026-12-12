@@ -20,9 +20,9 @@ class CreateProducts extends CreateRecord
             'parentId' => null,
             'presentationType' => $data['parentPresentationType'],
             'barcode' => filled($data['parentBarcode'] ?? null) ? trim((string) $data['parentBarcode']) : null,
-            'presentationPrice' => $data['parentPresentationPrice'],
             'quantityPerParent' => null,
         ]);
+        $currentParent->recordPrice($data['parentPresentationPrice'], 'initial');
 
         // 2. Create the child presentations in a chain (hierarchical cascade)
         if (isset($data['subPresentations']) && is_array($data['subPresentations'])) {
@@ -32,9 +32,9 @@ class CreateProducts extends CreateRecord
                     'parentId' => $currentParent->presentationId,
                     'presentationType' => $sub['presentationType'],
                     'barcode' => filled($sub['barcode'] ?? null) ? trim((string) $sub['barcode']) : null,
-                    'presentationPrice' => $sub['presentationPrice'],
                     'quantityPerParent' => $sub['quantityPerParent'],
                 ]);
+                $currentParent->recordPrice($sub['presentationPrice'], 'initial');
             }
         }
     }

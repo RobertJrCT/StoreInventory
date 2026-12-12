@@ -16,17 +16,61 @@ class ProductPresentation extends Model
         'parentId',
         'presentationType',
         'barcode',
-        'presentationPrice',
         'quantityPerParent',
     ];
 
     protected function casts(): array
     {
         return [
-            'presentationPrice' => 'decimal:2',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
         ];
+    }
+
+    public function priceHistories()
+    {
+        return $this->hasMany(PresentationPriceHistory::class, 'presentationId', 'presentationId')
+            ->orderByDesc('priceHistoryId');
+    }
+
+    public function latestPriceHistory()
+    {
+        return $this->hasOne(PresentationPriceHistory::class, 'presentationId', 'presentationId')
+            ->latestOfMany('priceHistoryId');
+    }
+
+    public function getPresentationPriceAttribute(): string
+    {
+        $latest = $this->relationLoaded('latestPriceHistory')
+            ? $this->getRelation('latestPriceHistory')
+            : $this->latestPriceHistory()->first();
+
+        return $latest ? number_format((float) $latest->price, 2, '.', '') : '0.00';
+    }
+
+    public function recordPrice(float | string | null $newPrice, string $source = 'manual', ?int $idPDetail = null): ?PresentationPriceHistory
+    {
+        if ($newPrice === null || $newPrice === '') {
+            return null;
+        }
+
+        $formattedNew = number_format((float) $newPrice, 2, '.', '');
+        $latest = $this->latestPriceHistory()->first();
+
+        if ($latest && bccomp((string) $latest->price, $formattedNew, 2) === 0) {
+            return null;
+        }
+
+        $history = PresentationPriceHistory::create([
+            'presentationId' => $this->presentationId,
+            'price' => $formattedNew,
+            'source' => $source,
+            'idPDetail' => $idPDetail,
+        ]);
+
+        $this->unsetRelation('latestPriceHistory');
+
+        return $history;
     }
 
     // Relación: una presentación pertenece a un producto
@@ -122,7 +166,7 @@ class ProductPresentation extends Model
      */
     public static function computeAllLeafStocks(): array
     {
-        $all = static::with(['inventory', 'product'])->get()->keyBy('presentationId');
+        $all = static::with(['inventory', 'product', 'latestPriceHistory'])->get()->keyBy('presentationId');
 
         if ($all->isEmpty()) {
             return [];

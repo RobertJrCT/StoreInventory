@@ -4,6 +4,7 @@ namespace App\Filament\Concerns;
 
 use App\Models\ProductPresentation;
 use App\Models\Products;
+use App\Models\Supplier;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Actions\Action as FormAction;
 use Filament\Forms\Components\Group;
@@ -156,6 +157,7 @@ trait HandlesBarcodeScanning
             ->fillForm(fn (array $arguments): array => [
                 'barcode' => $arguments['barcode'],
                 'mode' => 'new_product',
+                'supplierIds' => [],
                 'parentBarcode' => $arguments['barcode'],
                 'subPresentations' => [],
                 'epSubPresentations' => [],
@@ -188,6 +190,13 @@ trait HandlesBarcodeScanning
                                     TextInput::make('productDescription')
                                         ->required()
                                         ->maxLength(255),
+                                    Select::make('supplierIds')
+                                        ->label('Suppliers')
+                                        ->options(fn () => Supplier::orderBy('supplierName')->pluck('supplierName', 'supplierId'))
+                                        ->multiple()
+                                        ->searchable()
+                                        ->preload()
+                                        ->columnSpanFull(),
                                 ])->columns(2),
                             Section::make('Presentación y precio')
                                 ->schema([
@@ -456,24 +465,28 @@ trait HandlesBarcodeScanning
                         'productDescription' => $data['productDescription'],
                     ]);
 
+                    if (! empty($data['supplierIds'])) {
+                        $product->suppliers()->sync($data['supplierIds']);
+                    }
+
                     $currentParent = ProductPresentation::create([
                         'productId' => $product->productId,
                         'parentId' => null,
                         'presentationType' => trim((string) $data['parentPresentationType']),
-                        'presentationPrice' => $data['parentPresentationPrice'],
                         'quantityPerParent' => null,
                         'barcode' => filled($data['parentBarcode'] ?? null) ? trim((string) $data['parentBarcode']) : null,
                     ]);
+                    $currentParent->recordPrice($data['parentPresentationPrice'], 'initial');
 
                     foreach (($data['subPresentations'] ?? []) as $sub) {
                         $currentParent = ProductPresentation::create([
                             'productId' => $product->productId,
                             'parentId' => $currentParent->presentationId,
                             'presentationType' => trim((string) $sub['presentationType']),
-                            'presentationPrice' => $sub['presentationPrice'],
                             'quantityPerParent' => (int) $sub['quantityPerParent'],
                             'barcode' => filled($sub['barcode'] ?? null) ? trim((string) $sub['barcode']) : null,
                         ]);
+                        $currentParent->recordPrice($sub['presentationPrice'], 'initial');
                     }
 
                     $notificationTitle = 'Producto creado';
@@ -529,7 +542,6 @@ trait HandlesBarcodeScanning
                             'parentId' => $index === 0 ? null : $currentParentId,
                             'presentationType' => $node['presentationType'],
                             'barcode' => $node['barcode'],
-                            'presentationPrice' => $node['presentationPrice'],
                             'quantityPerParent' => $index === 0 ? null : $node['quantityPerParent'],
                         ];
 
@@ -543,6 +555,11 @@ trait HandlesBarcodeScanning
                                 ...$attributes,
                             ]);
                         }
+
+                        $record->recordPrice(
+                            $node['presentationPrice'],
+                            $node['presentationId'] ? 'manual' : 'initial'
+                        );
 
                         $currentParentId = $record->presentationId;
                     }
@@ -610,7 +627,7 @@ trait HandlesBarcodeScanning
         $subs = [];
         $currentParentId = $root->presentationId;
 
-        while ($child = ProductPresentation::where('parentId', $currentParentId)->first()) {
+        while ($child = ProductPresentation::with('latestPriceHistory')->where('parentId', $currentParentId)->first()) {
             $subs[(string) Str::uuid()] = [
                 'presentationId' => $child->presentationId,
                 'presentationType' => $child->presentationType,
@@ -638,7 +655,7 @@ trait HandlesBarcodeScanning
      */
     protected function getOrderedProductPresentations(int $productId): array
     {
-        $all = ProductPresentation::where('productId', $productId)->get();
+        $all = ProductPresentation::with('latestPriceHistory')->where('productId', $productId)->get();
 
         if ($all->isEmpty()) {
             return [];

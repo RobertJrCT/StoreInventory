@@ -48,6 +48,12 @@ class Products extends Model
         return $this->hasMany(PurchaseDetails::class, 'productId');
     }
 
+    public function suppliers()
+    {
+        return $this->belongsToMany(Supplier::class, 'product_supplier', 'productId', 'supplierId')
+            ->withTimestamps();
+    }
+
     public static function immobilizedBaseQuery(): Builder
     {
         return static::query()
@@ -69,7 +75,13 @@ class Products extends Model
                     ->join('product_presentations', 'product_presentations.presentationId', '=', 'purchase_details.presentationId')
                     ->whereColumn('product_presentations.productId', 'products.productId'),
                 'immobilized_value' => Inventory::query()
-                    ->selectRaw('COALESCE(SUM(inventory.currentStock * product_presentations.presentationPrice), 0)')
+                    ->selectRaw('COALESCE(SUM(inventory.currentStock * COALESCE((
+                        SELECT pph.price
+                        FROM presentation_price_histories AS pph
+                        WHERE pph.presentationId = product_presentations.presentationId
+                        ORDER BY pph.priceHistoryId DESC
+                        LIMIT 1
+                    ), 0)), 0)')
                     ->join('product_presentations', 'product_presentations.presentationId', '=', 'inventory.presentationId')
                     ->whereColumn('product_presentations.productId', 'products.productId')
                     ->where('inventory.currentStock', '>', 0),

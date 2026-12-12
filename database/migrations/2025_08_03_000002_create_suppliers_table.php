@@ -11,8 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('product_presentations', function (Blueprint $table) {
-            $table->string('barcode', 64)->nullable()->unique()->after('presentationType');
+        Schema::create('suppliers', function (Blueprint $table) {
+            $table->id('supplierId');
+            $table->string('supplierName');
+            $table->string('supplierPhone', 50)->nullable();
+            $table->timestampsTz();
         });
     }
 
@@ -21,9 +24,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('product_presentations', function (Blueprint $table) {
-            $table->dropUnique(['barcode']);
-            $table->dropColumn('barcode');
-        });
+        Schema::dropIfExists('suppliers');
     }
 };

@@ -14,8 +14,10 @@ return new class extends Migration
         Schema::create('inventory', function (Blueprint $table) {
             $table->unsignedBigInteger('presentationId');
             $table->integer('currentStock');
-            $table->primary('presentationId');
             $table->timestampsTz();
+
+            $table->primary('presentationId');
+            $table->foreign('presentationId')->references('presentationId')->on('product_presentations')->onDelete('cascade');
         });
     }
 

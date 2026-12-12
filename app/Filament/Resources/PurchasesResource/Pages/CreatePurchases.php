@@ -25,11 +25,13 @@ class CreatePurchases extends CreateRecord
 
     protected function buildBarcodeLine(ProductPresentation $presentation): ?array
     {
+        $presentation->loadMissing('latestPriceHistory');
         $price = PurchasesResource::resolveSuggestedPurchasePrice($presentation);
 
         return [
             'productName' => $presentation->product->productName,
             'presentationId' => $presentation->presentationId,
+            'supplierId' => PurchasesResource::resolveSuggestedSupplierId((int) $presentation->productId),
             'quantity' => 1,
             'unitPurchasePrice' => $price,
             'subtotalPDetail' => $price,
