@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\HandlesBarcodeScanning;
 use App\Filament\Resources\SalesResource\Pages;
 use App\Filament\Resources\SalesResource\RelationManagers;
 use App\Models\Products;
@@ -32,21 +33,11 @@ class SalesResource extends Resource
             ->schema([
                 Forms\Components\TextInput::make('saleTotal')
                     ->prefix('$')
+                    ->label('Monto Total')
                     ->numeric()
                     ->default('0.00')
                     ->readOnly(),
-                Forms\Components\TextInput::make('barcodeScan')
-                    ->label('Escanear código de barras')
-                    ->placeholder('Escanea o escribe el código y presiona Enter')
-                    ->prefixIcon('heroicon-o-qr-code')
-                    ->dehydrated(false)
-                    ->autofocus()
-                    ->visibleOn('create')
-                    ->extraInputAttributes([
-                        'x-on:keydown.enter.prevent' => '$wire.handleBarcodeScan($event.target.value); $event.target.value = \'\'',
-                        'x-on:barcode-scan-done.window' => '$nextTick(() => $el.focus())',
-                        'autocomplete' => 'off',
-                    ]),
+                HandlesBarcodeScanning::makeBarcodeScanInput(),
                 Forms\Components\Repeater::make('sale_details')
                     ->relationship('saleDetails')
                     ->label('Detalle de venta')
@@ -78,6 +69,7 @@ class SalesResource extends Resource
                                 }
                             }),
                         Forms\Components\Select::make('presentationType')
+                            ->label('Presentación')
                             ->options(function (callable $get) {
                                 $productName = $get('productName');
                                 if (!$productName) {
@@ -124,9 +116,11 @@ class SalesResource extends Resource
                                 }
                             }),
                         Forms\Components\TextInput::make('availableStock')
+                            ->label('Stock disponible')
                             ->readOnly()
                             ->hidden(fn (string $operation): bool => $operation === 'edit'),
                         Forms\Components\TextInput::make('quantity')
+                            ->label('Cantidad')
                             ->integer()
                             ->required()
                             ->live()
@@ -153,6 +147,7 @@ class SalesResource extends Resource
                                 static::updateSubtotalAndTotal($get, $set);
                             }),
                         Forms\Components\TextInput::make('unitSalePrice')
+                            ->label('Precio de venta unitario')    
                             ->numeric()
                             ->required()
                             ->live()

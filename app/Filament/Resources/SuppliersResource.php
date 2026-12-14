@@ -18,24 +18,24 @@ class SuppliersResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-truck';
 
-    protected static ?int $navigationSort = 4;
     protected static ?string $pluralModelLabel = 'Proveedores';
     protected static ?string $modelLabel = 'Proveedor';
+    protected static ?int $navigationSort = 2;
 
     public static function form(Form $form): Form
     {
         return $form
             ->schema([
                 Forms\Components\TextInput::make('supplierName')
-                    ->label('Supplier name')
+                    ->label('Nombre de proveedor')
                     ->required()
                     ->maxLength(255),
                 Forms\Components\TextInput::make('supplierPhone')
-                    ->label('Supplier phone')
+                    ->label('Teléfono de proveedor')
                     ->tel()
                     ->maxLength(50),
                 Forms\Components\Select::make('products')
-                    ->label('Products')
+                    ->label('Productos')
                     ->relationship('products', 'productName')
                     ->multiple()
                     ->preload()
@@ -49,20 +49,20 @@ class SuppliersResource extends Resource
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('supplierName')
-                    ->label('Supplier name')
+                    ->label('Nombre')
                     ->searchable()
                     ->sortable(),
                 Tables\Columns\TextColumn::make('supplierPhone')
-                    ->label('Supplier phone')
+                    ->label('Teléfono')
                     ->searchable()
                     ->placeholder('-'),
                 Tables\Columns\TextColumn::make('products.productName')
-                    ->label('Products')
+                    ->label('Productos')
                     ->badge()
                     ->searchable(),
                 Tables\Columns\TextColumn::make('purchase_details_count')
                     ->counts('purchaseDetails')
-                    ->label('Purchases')
+                    ->label('Número de compras')
                     ->sortable(),
                 Tables\Columns\TextColumn::make('created_at')
                     ->dateTime()

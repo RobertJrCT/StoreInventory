@@ -6,6 +6,7 @@ use App\Filament\Resources\ProductsResource;
 use App\Filament\Resources\SalesResource;
 use App\Models\ProductPresentation;
 use App\Models\Products;
+use BezhanSalleh\FilamentShield\Traits\HasWidgetShield;
 use Carbon\Carbon;
 use Filament\Support\Enums\FontWeight;
 use Filament\Tables;
@@ -15,7 +16,9 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ImmobilizedStockWidget extends BaseWidget
 {
-    protected static ?int $sort = 3;
+    use HasWidgetShield;
+
+    protected static ?int $sort = 5;
 
     protected int | string | array $columnSpan = 'full';
 

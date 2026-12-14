@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Filament\Resources\PurchasesResource;
 use App\Models\ProductPresentation;
+use BezhanSalleh\FilamentShield\Traits\HasWidgetShield;
 use Filament\Support\Enums\ActionSize;
 use Filament\Support\Enums\FontWeight;
 use Filament\Tables;
@@ -13,7 +14,9 @@ use Illuminate\Database\Eloquent\Builder;
 
 class LowStockAlertWidget extends BaseWidget
 {
-    protected static ?int $sort = 2;
+    use HasWidgetShield;
+
+    protected static ?int $sort = 4;
 
     protected int | string | array $columnSpan = 'full';
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Concerns\HandlesBarcodeScanning;
 use App\Filament\Resources\PurchasesResource\Pages;
 use App\Filament\Resources\PurchasesResource\RelationManagers;
 use App\Models\ProductPresentation;
@@ -34,23 +35,13 @@ class PurchasesResource extends Resource
             ->schema([
                 Forms\Components\TextInput::make('purchaseTotal')
                     ->prefix('$')
+                    ->label('Monto Total')
                     ->numeric()
                     ->default('0.00')
                     // ->disabled()
                     // ->dehydrated() // Guarda el valor del campo aunque este esté deshabilitado
                     ->readOnly(),
-                Forms\Components\TextInput::make('barcodeScan')
-                    ->label('Escanear código de barras')
-                    ->placeholder('Escanea o escribe el código y presiona Enter')
-                    ->prefixIcon('heroicon-o-qr-code')
-                    ->dehydrated(false)
-                    ->autofocus()
-                    ->visibleOn('create')
-                    ->extraInputAttributes([
-                        'x-on:keydown.enter.prevent' => '$wire.handleBarcodeScan($event.target.value); $event.target.value = \'\'',
-                        'x-on:barcode-scan-done.window' => '$nextTick(() => $el.focus())',
-                        'autocomplete' => 'off',
-                    ]),
+                HandlesBarcodeScanning::makeBarcodeScanInput(),
                 Forms\Components\Repeater::make('purchase_details')
                     ->label('Detalle de compra')
                     ->relationship('purchaseDetails')
@@ -110,7 +101,7 @@ class PurchasesResource extends Resource
                                 }
                             }),
                         Forms\Components\Select::make('supplierId')
-                            ->label('Supplier')
+                            ->label('Proveedor')
                             ->options(function (callable $get): array {
                                 $productName = $get('productName');
                                 $currentSupplierId = $get('supplierId');
@@ -204,6 +195,7 @@ class PurchasesResource extends Resource
                             }),
                         Forms\Components\TextInput::make('quantity')
                             ->integer()
+                            ->label('Cantidad')
                             ->required()
                             ->minValue(1)
                             ->extraAttributes([
@@ -216,6 +208,7 @@ class PurchasesResource extends Resource
                             }),
                         Forms\Components\TextInput::make('unitPurchasePrice')
                             ->numeric()
+                            ->label('Precio de compra unitario')
                             ->required()
                             ->live()
                             ->afterStateUpdated(function (callable $get, callable $set, $state) {
@@ -227,7 +220,8 @@ class PurchasesResource extends Resource
                             ->default('0.00')
                             ->readOnly(),
                         Forms\Components\TextInput::make('recommendedSalePrice')
-                            ->numeric(),
+                            ->numeric()
+                            ->label('Precio de venta recomendado'),
                     ])
                     ->defaultItems(1)
                     ->columns(4)

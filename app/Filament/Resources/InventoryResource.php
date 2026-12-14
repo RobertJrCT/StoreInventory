@@ -24,7 +24,7 @@ class InventoryResource extends Resource
     
     protected static ?string $pluralModelLabel = 'Inventario';
     protected static ?string $modelLabel = 'Inventario';
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 4;
 
     public static function form(Form $form): Form
     {
@@ -61,7 +61,6 @@ class InventoryResource extends Resource
                     ->label('Presentación')
                     ->searchable()
                     ->sortable(),
-
                 Tables\Columns\TextColumn::make('currentStock')
                     ->label('Stock Actual')
                     ->numeric()
@@ -82,9 +81,9 @@ class InventoryResource extends Resource
                 // Tables\Actions\EditAction::make(),
             ])
             ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
+                /* Tables\Actions\BulkActionGroup::make([
                     Tables\Actions\DeleteBulkAction::make(),
-                ]),
+                ]), */
             ]);
     }
 

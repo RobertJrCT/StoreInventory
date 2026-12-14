@@ -39,12 +39,12 @@ class CreatePurchases extends CreateRecord
         ];
     }
 
-    protected function incrementBarcodeLine(string $itemKey): void
+    protected function incrementBarcodeLine(string $itemKey): bool
     {
         $item = $this->data['purchase_details'][$itemKey] ?? null;
 
         if (! $item) {
-            return;
+            return false;
         }
 
         $newQty = (int) ($item['quantity'] ?? 0) + 1;
@@ -52,6 +52,8 @@ class CreatePurchases extends CreateRecord
 
         $this->data['purchase_details'][$itemKey]['quantity'] = $newQty;
         $this->data['purchase_details'][$itemKey]['subtotalPDetail'] = bcdiv((string) ($newQty * $unitPrice), '1', 2);
+
+        return true;
     }
 
     protected function recalculateBarcodeTotals(): void

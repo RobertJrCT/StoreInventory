@@ -51,12 +51,12 @@ class CreateSales extends CreateRecord
         ];
     }
 
-    protected function incrementBarcodeLine(string $itemKey): void
+    protected function incrementBarcodeLine(string $itemKey): bool
     {
         $item = $this->data['sale_details'][$itemKey] ?? null;
 
         if (! $item) {
-            return;
+            return false;
         }
 
         $newQty = (int) ($item['quantity'] ?? 0) + 1;
@@ -69,13 +69,15 @@ class CreateSales extends CreateRecord
                 ->warning()
                 ->send();
 
-            return;
+            return false;
         }
 
         $unitPrice = floatval($item['unitSalePrice'] ?? 0);
 
         $this->data['sale_details'][$itemKey]['quantity'] = $newQty;
         $this->data['sale_details'][$itemKey]['subtotalSDetail'] = bcdiv((string) ($newQty * $unitPrice), '1', 2);
+
+        return true;
     }
 
     protected function recalculateBarcodeTotals(): void

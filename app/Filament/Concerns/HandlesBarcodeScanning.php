@@ -27,11 +27,29 @@ use Illuminate\Support\Str;
 
 trait HandlesBarcodeScanning
 {
+    public static function makeBarcodeScanInput(): TextInput
+    {
+        return TextInput::make('barcodeScan')
+            ->label('Escanear código de barras')
+            ->placeholder('Escanea o escribe el código y presiona Enter (Atajo: F2 o Alt+B)')
+            ->prefixIcon('heroicon-o-qr-code')
+            ->suffix('F2')
+            ->dehydrated(false)
+            ->autofocus()
+            ->visibleOn('create')
+            ->extraInputAttributes([
+                'x-on:keydown.enter.prevent' => '$wire.handleBarcodeScan($event.target.value); $event.target.value = \'\'',
+                'x-on:barcode-scan-done.window' => '$nextTick(() => $el.focus())',
+                'x-on:keydown.window' => "if ((event.key === 'F2' || (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyB')) && !document.querySelector('.fi-modal-open')) { event.preventDefault(); \$el.scrollIntoView({ behavior: 'smooth', block: 'center' }); \$el.focus({ preventScroll: true }); \$el.select(); }",
+                'autocomplete' => 'off',
+            ]);
+    }
+
     abstract protected function barcodeRepeaterKey(): string;
 
     abstract protected function buildBarcodeLine(ProductPresentation $presentation): ?array;
 
-    abstract protected function incrementBarcodeLine(string $itemKey): void;
+    abstract protected function incrementBarcodeLine(string $itemKey): bool;
 
     abstract protected function recalculateBarcodeTotals(): void;
 
@@ -45,7 +63,7 @@ trait HandlesBarcodeScanning
             $presentation = ProductPresentation::with('product')->find($presentationId);
 
             if ($presentation) {
-                $this->addBarcodeLine($presentation);
+                $this->addBarcodeLine($presentation, notify: false);
             }
         }
     }
@@ -86,7 +104,7 @@ trait HandlesBarcodeScanning
         $this->addBarcodeLine($presentation);
     }
 
-    protected function addBarcodeLine(ProductPresentation $presentation): void
+    protected function addBarcodeLine(ProductPresentation $presentation, bool $notify = true): void
     {
         $line = $this->buildBarcodeLine($presentation);
 
@@ -114,6 +132,17 @@ trait HandlesBarcodeScanning
         }
 
         $this->recalculateBarcodeTotals();
+
+        if ($notify) {
+            $productName = $presentation->product?->productName ?? 'Producto';
+
+            Notification::make()
+                ->title('Producto agregado al detalle')
+                ->body("{$productName} ({$presentation->presentationType}) se agregó correctamente.")
+                ->success()
+                ->send();
+        }
+
         $this->dispatch('barcode-scan-done');
     }
 
@@ -138,8 +167,27 @@ trait HandlesBarcodeScanning
                     return;
                 }
 
-                $this->incrementBarcodeLine((string) $arguments['itemKey']);
-                $this->recalculateBarcodeTotals();
+                $itemKey = (string) $arguments['itemKey'];
+
+                if ($this->incrementBarcodeLine($itemKey)) {
+                    $this->recalculateBarcodeTotals();
+
+                    $item = $this->data[$this->barcodeRepeaterKey()][$itemKey] ?? null;
+                    if ($item) {
+                        $presentation = ProductPresentation::with('product')->find($arguments['presentationId']);
+                        $productName = $item['productName'] ?? $presentation?->product?->productName ?? 'Producto';
+                        $presentationType = $item['presentationType'] ?? $presentation?->presentationType ?? '';
+                        $newQty = (int) ($item['quantity'] ?? 1);
+                        $label = $presentationType !== '' ? "{$productName} ({$presentationType})" : $productName;
+
+                        Notification::make()
+                            ->title('Cantidad actualizada en el detalle')
+                            ->body("{$label} ahora tiene cantidad {$newQty}.")
+                            ->success()
+                            ->send();
+                    }
+                }
+
                 $this->dispatch('barcode-scan-done');
             });
     }

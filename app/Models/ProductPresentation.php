@@ -215,4 +215,72 @@ class ProductPresentation extends Model
 
         return $leaves;
     }
+
+    /**
+     * Calcula el multiplicador hacia la presentación hoja (unidad mínima) para cada presentación.
+     *
+     * @return array<int, int>
+     */
+    public static function computeLeafMultipliers(): array
+    {
+        $all = static::select('presentationId', 'parentId', 'quantityPerParent')->get();
+
+        if ($all->isEmpty()) {
+            return [];
+        }
+
+        $childrenByParent = [];
+        foreach ($all as $item) {
+            if ($item->parentId !== null) {
+                $childrenByParent[(int) $item->parentId][] = $item;
+            }
+        }
+
+        $memo = [];
+        $calcMultiplier = function (int $id, array $visiting = []) use (&$calcMultiplier, &$memo, $childrenByParent): int {
+            if (isset($memo[$id])) {
+                return $memo[$id];
+            }
+
+            if (isset($visiting[$id]) || empty($childrenByParent[$id])) {
+                return $memo[$id] = 1;
+            }
+
+            $visiting[$id] = true;
+            $child = $childrenByParent[$id][0];
+            $qty = max(1, (int) $child->quantityPerParent);
+
+            return $memo[$id] = $qty * $calcMultiplier((int) $child->presentationId, $visiting);
+        };
+
+        $multipliers = [];
+        foreach ($all as $item) {
+            $id = (int) $item->presentationId;
+            $multipliers[$id] = $calcMultiplier($id);
+        }
+
+        return $multipliers;
+    }
+
+    /**
+     * Construye una expresión SQL CASE segura para convertir cantidades de una columna presentationId a unidades base.
+     */
+    public static function buildLeafMultiplierCaseSql(string $column = 'sale_details.presentationId'): string
+    {
+        $multipliers = array_filter(
+            static::computeLeafMultipliers(),
+            fn (int $mult): bool => $mult > 1,
+        );
+
+        if (empty($multipliers)) {
+            return '1';
+        }
+
+        $whenClauses = [];
+        foreach ($multipliers as $id => $mult) {
+            $whenClauses[] = 'WHEN ' . (int) $id . ' THEN ' . (int) $mult;
+        }
+
+        return 'CASE ' . $column . ' ' . implode(' ', $whenClauses) . ' ELSE 1 END';
+    }
 }

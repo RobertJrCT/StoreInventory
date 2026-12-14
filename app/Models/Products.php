@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -108,5 +110,123 @@ class Products extends Model
                     ->where('purchase_details.created_at', '>', $cutoff);
             })
             ->where('products.created_at', '<=', $cutoff);
+    }
+
+    public static function applyHighRotationSelects(Builder $query, ?CarbonInterface $since = null, string $type = 'all'): Builder
+    {
+        $inMult = ProductPresentation::buildLeafMultiplierCaseSql('purchase_details.presentationId');
+        $outMult = ProductPresentation::buildLeafMultiplierCaseSql('sale_details.presentationId');
+
+        $inUnitsQuery = PurchaseDetails::query()
+            ->selectRaw("COALESCE(SUM(purchase_details.quantity * ({$inMult})), 0)")
+            ->join('product_presentations', 'product_presentations.presentationId', '=', 'purchase_details.presentationId')
+            ->whereColumn('product_presentations.productId', 'products.productId')
+            ->when($since, fn (Builder $sub) => $sub->where('purchase_details.created_at', '>=', $since));
+
+        $outUnitsQuery = SaleDetails::query()
+            ->selectRaw("COALESCE(SUM(sale_details.quantity * ({$outMult})), 0)")
+            ->join('product_presentations', 'product_presentations.presentationId', '=', 'sale_details.presentationId')
+            ->whereColumn('product_presentations.productId', 'products.productId')
+            ->when($since, fn (Builder $sub) => $sub->where('sale_details.created_at', '>=', $since));
+
+        $inCountQuery = PurchaseDetails::query()
+            ->selectRaw('COUNT(DISTINCT purchase_details.purchaseId)')
+            ->join('product_presentations', 'product_presentations.presentationId', '=', 'purchase_details.presentationId')
+            ->whereColumn('product_presentations.productId', 'products.productId')
+            ->when($since, fn (Builder $sub) => $sub->where('purchase_details.created_at', '>=', $since));
+
+        $outCountQuery = SaleDetails::query()
+            ->selectRaw('COUNT(DISTINCT sale_details.saleId)')
+            ->join('product_presentations', 'product_presentations.presentationId', '=', 'sale_details.presentationId')
+            ->whereColumn('product_presentations.productId', 'products.productId')
+            ->when($since, fn (Builder $sub) => $sub->where('sale_details.created_at', '>=', $since));
+
+        $inLastQuery = PurchaseDetails::query()
+            ->selectRaw('MAX(purchase_details.created_at)')
+            ->join('product_presentations', 'product_presentations.presentationId', '=', 'purchase_details.presentationId')
+            ->whereColumn('product_presentations.productId', 'products.productId')
+            ->when($since, fn (Builder $sub) => $sub->where('purchase_details.created_at', '>=', $since));
+
+        $outLastQuery = SaleDetails::query()
+            ->selectRaw('MAX(sale_details.created_at)')
+            ->join('product_presentations', 'product_presentations.presentationId', '=', 'sale_details.presentationId')
+            ->whereColumn('product_presentations.productId', 'products.productId')
+            ->when($since, fn (Builder $sub) => $sub->where('sale_details.created_at', '>=', $since));
+
+        $query->select('products.*')->addSelect([
+            'units_in' => $type === 'out' ? DB::raw('0') : clone $inUnitsQuery,
+            'units_out' => $type === 'in' ? DB::raw('0') : clone $outUnitsQuery,
+            'entries_count' => $type === 'out' ? DB::raw('0') : clone $inCountQuery,
+            'exits_count' => $type === 'in' ? DB::raw('0') : clone $outCountQuery,
+        ]);
+
+        if ($type === 'in') {
+            return $query->addSelect([
+                'total_units_moved' => clone $inUnitsQuery,
+                'total_movements' => clone $inCountQuery,
+                'last_movement_at' => clone $inLastQuery,
+            ]);
+        }
+
+        if ($type === 'out') {
+            return $query->addSelect([
+                'total_units_moved' => clone $outUnitsQuery,
+                'total_movements' => clone $outCountQuery,
+                'last_movement_at' => clone $outLastQuery,
+            ]);
+        }
+
+        $inDateClause = $since ? ' AND purchase_details.created_at >= ?' : '';
+        $outDateClause = $since ? ' AND sale_details.created_at >= ?' : '';
+        $dualBindings = $since ? [$since, $since] : [];
+
+        $inUnitsSql = "SELECT COALESCE(SUM(purchase_details.quantity * ({$inMult})), 0) FROM purchase_details INNER JOIN product_presentations ON product_presentations.presentationId = purchase_details.presentationId WHERE product_presentations.productId = products.productId{$inDateClause}";
+        $outUnitsSql = "SELECT COALESCE(SUM(sale_details.quantity * ({$outMult})), 0) FROM sale_details INNER JOIN product_presentations ON product_presentations.presentationId = sale_details.presentationId WHERE product_presentations.productId = products.productId{$outDateClause}";
+
+        $inCountSql = "SELECT COUNT(DISTINCT purchase_details.purchaseId) FROM purchase_details INNER JOIN product_presentations ON product_presentations.presentationId = purchase_details.presentationId WHERE product_presentations.productId = products.productId{$inDateClause}";
+        $outCountSql = "SELECT COUNT(DISTINCT sale_details.saleId) FROM sale_details INNER JOIN product_presentations ON product_presentations.presentationId = sale_details.presentationId WHERE product_presentations.productId = products.productId{$outDateClause}";
+
+        $inLastSql = "SELECT MAX(purchase_details.created_at) FROM purchase_details INNER JOIN product_presentations ON product_presentations.presentationId = purchase_details.presentationId WHERE product_presentations.productId = products.productId{$inDateClause}";
+        $outLastSql = "SELECT MAX(sale_details.created_at) FROM sale_details INNER JOIN product_presentations ON product_presentations.presentationId = sale_details.presentationId WHERE product_presentations.productId = products.productId{$outDateClause}";
+
+        return $query
+            ->selectRaw("(({$inUnitsSql}) + ({$outUnitsSql})) AS total_units_moved", $dualBindings)
+            ->selectRaw("(({$inCountSql}) + ({$outCountSql})) AS total_movements", $dualBindings)
+            ->selectRaw("NULLIF(GREATEST(COALESCE(({$inLastSql}), '1000-01-01 00:00:00'), COALESCE(({$outLastSql}), '1000-01-01 00:00:00')), '1000-01-01 00:00:00') AS last_movement_at", $dualBindings);
+    }
+
+    public static function applyHighRotationFilter(Builder $query, ?CarbonInterface $since = null, string $type = 'all'): Builder
+    {
+        return $query->where(function (Builder $outer) use ($since, $type): void {
+            if ($type !== 'out') {
+                $outer->whereExists(function ($sub) use ($since): void {
+                    $sub->selectRaw('1')
+                        ->from('purchase_details')
+                        ->join('product_presentations', 'product_presentations.presentationId', '=', 'purchase_details.presentationId')
+                        ->whereColumn('product_presentations.productId', 'products.productId')
+                        ->when($since, fn ($q) => $q->where('purchase_details.created_at', '>=', $since));
+                });
+            }
+
+            if ($type !== 'in') {
+                $method = $type === 'out' ? 'whereExists' : 'orWhereExists';
+                $outer->{$method}(function ($sub) use ($since): void {
+                    $sub->selectRaw('1')
+                        ->from('sale_details')
+                        ->join('product_presentations', 'product_presentations.presentationId', '=', 'sale_details.presentationId')
+                        ->whereColumn('product_presentations.productId', 'products.productId')
+                        ->when($since, fn ($q) => $q->where('sale_details.created_at', '>=', $since));
+                });
+            }
+        });
+    }
+
+    public static function highRotationBaseQuery(?CarbonInterface $since = null, string $type = 'all'): Builder
+    {
+        return static::applyHighRotationFilter(
+            static::applyHighRotationSelects(static::query(), $since, $type),
+            $since,
+            $type,
+        );
     }
 }

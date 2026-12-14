@@ -7,11 +7,14 @@ use App\Filament\Resources\SalesResource;
 use App\Models\ProductPresentation;
 use App\Models\Products;
 use App\Models\Sales;
+use BezhanSalleh\FilamentShield\Traits\HasWidgetShield;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class InventoryActionStatsOverview extends BaseWidget
 {
+    use HasWidgetShield;
+
     protected static ?int $sort = 1;
 
     protected function getStats(): array
